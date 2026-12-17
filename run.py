@@ -15,8 +15,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from imobhub import notify, site, store
-from imobhub.sources import REGISTRY
+from imobhub import dedupe, notify, site, store
+from imobhub.sources import REGISTRY, proprio
 from imobhub.util import fetch, make_session
 
 ROOT = Path(__file__).parent
@@ -43,6 +43,48 @@ def norm_bairro(b, alias):
 
 def load_cfg():
     return json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+
+
+def load_ocultar(cfg):
+    """Códigos que NÃO devem aparecer no site (ex.: imóvel já vendido que o parceiro ainda não tirou).
+    Vêm do arquivo ocultar.txt (um código por linha) e/ou de "ocultar" no config.json."""
+    codes = {str(c).strip().lower() for c in cfg.get("ocultar", [])}
+    f = ROOT / "ocultar.txt"
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip()
+            if line:
+                codes.add(line.lower())
+    return codes
+
+
+def duplicate_note(db, cfg, ocultar):
+    """Avisa (uma vez só por par) quando dois anúncios parecem ser o mesmo imóvel e um foi escondido do site."""
+    rows = [dict(r) for r in db.execute("SELECT * FROM listings WHERE ativo=1").fetchall()
+            if r["id"].lower() not in ocultar]
+    pairs = dedupe.find_pairs(rows, dedupe.order_from_cfg(cfg), dedupe.load_never(ROOT / "nao_juntar.txt"))
+    f = ROOT / "data" / "duplicados.json"
+    try:
+        known = set(json.loads(f.read_text(encoding="utf-8")))
+    except Exception:
+        known = set()
+    cur = {f"{k['id']}|{d['id']}" for k, d in pairs}
+    f.write_text(json.dumps(sorted(cur)), encoding="utf-8")
+    new = [(k, d) for k, d in pairs if f"{k['id']}|{d['id']}" not in known]
+    if not new or len(new) > 25:  # na primeira leitura com muitos pares, só resume
+        return f"\n\n🔁 {len(new)} imóveis parecem repetidos entre parceiros e foram unidos no site." if new else ""
+    lines = [f"• {k['id'].upper()} e {d['id'].upper()} parecem o mesmo imóvel ({k.get('bairro') or ''}): "
+             f"mostrando {k['id'].upper()}" for k, d in new]
+    return ("\n\n🔁 Possíveis repetidos (unidos no site). Se forem imóveis DIFERENTES, escreva os dois códigos "
+            "numa linha do arquivo nao_juntar.txt:\n" + "\n".join(lines))
+
+
+def collect_proprio(src, alias):
+    listings, urls = proprio.load(src, ROOT)
+    for d in listings:
+        d["bairro"] = norm_bairro(d.get("bairro"), alias)
+    print(f"[{src['id']}] {len(listings)} imóveis seus (arquivo meus_imoveis.json)")
+    return listings, urls, set()
 
 
 def collect(src, session, delay, alias=None):
@@ -136,27 +178,37 @@ def main():
     now = datetime.now(ZoneInfo("America/Sao_Paulo"))
     today = now.strftime("%Y-%m-%d")
     events = []
+    sources = list(cfg["sources"])
+    if (ROOT / "meus_imoveis.json").exists() and not any(x["tipo"] == "proprio" for x in sources):
+        sources.append({"id": "meu", "nome": "Meus imóveis", "tipo": "proprio", "ativo": True})
 
     if not a.site_only:
-        for src in cfg["sources"]:
+        for src in sources:
             if not src.get("ativo", True):
                 continue
             try:
                 alias = {**DEFAULT_ALIAS, **{k.lower(): v for k, v in cfg.get("bairros_alias", {}).items()}}
-                listings, urls, failed = collect(src, session, delay, alias)
+                if src["tipo"] == "proprio":
+                    listings, urls, failed = collect_proprio(src, alias)
+                    if not urls and not db.execute("SELECT 1 FROM listings WHERE source=? AND ativo=1",
+                                                   (src["id"],)).fetchone():
+                        continue  # ainda não cadastrou nenhum imóvel seu: nada a fazer, sem alarme
+                else:
+                    listings, urls, failed = collect(src, session, delay, alias)
                 events += store.sync_source(db, src, listings, urls, failed, today,
                                             cfg["sync"]["min_ratio"], cfg["sync"]["rodadas_para_baixar"])
             except Exception as e:
                 events += store._save_events(db, today, [{"source": src["id"], "listing_id": None,
                                                            "kind": "falha", "detail": f"erro inesperado: {e}"}])
 
-    n = site.generate(cfg, db, ROOT / "public")
+    n = site.generate(cfg, db, ROOT / "public", ocultar=load_ocultar(cfg))
     print(f"Site gerado com {n} imóveis em public/")
 
     if not a.site_only:
         total = db.execute("SELECT COUNT(*) FROM listings WHERE ativo=1").fetchone()[0]
-        text, has_failure = notify.build_message(events, cfg["sources"], today, total,
+        text, has_failure = notify.build_message(events, sources, today, total,
                                                  cfg["site"].get("dominio") or None)
+        text += duplicate_note(db, cfg, load_ocultar(cfg))
         (ROOT / "data" / "ultimo_resumo.txt").write_text(text, encoding="utf-8")
         print("\n" + text + "\n")
         has_changes = any(e["kind"] != "falha" for e in events)

@@ -57,6 +57,7 @@ Escolha **um** serviço em `config.json` → `notify.provider` e coloque as chav
 | provider | variáveis |
 |---|---|
 | `callmebot` (grátis, só para você) | `CALLMEBOT_APIKEY` (ativação: https://www.callmebot.com/blog/free-api-whatsapp-messages/) |
+| `telegram` (grátis, 3 min) | `TELEGRAM_TOKEN` (do @BotFather); `notify.to` = seu código de conversa (`python run.py --telegram-id`) |
 | `zapi` | `ZAPI_INSTANCE`, `ZAPI_TOKEN`, opcional `ZAPI_CLIENT_TOKEN` |
 | `evolution` | `EVOLUTION_URL`, `EVOLUTION_INSTANCE`, `EVOLUTION_APIKEY` |
 | `none` | só imprime e salva em `data/ultimo_resumo.txt` |
@@ -80,3 +81,22 @@ Alternativa sem GitHub: um servidor/VPS com `cron` rodando `python run.py` e a p
 - **Fotos**: o site usa as fotos direto dos servidores dos parceiros (sem copiar). Se o parceiro apagar a foto, ela some do seu site no dia seguinte. A parceria de vocês cobre o uso; se quiser baixar uma cópia local, dá para adicionar.
 - **Textos dos parceiros** são exibidos com HTML escapado. Linhas da descrição com telefone/WhatsApp do parceiro (ex.: "Agende sua visita (19) 9...") são **removidas só no site**, para o contato ser o seu (`site.limpar_contatos`). O banco guarda o texto original.
 - Para o Google: o sitemap só é gerado se `site.dominio` estiver preenchido.
+
+## Guia rápido: esconder, incluir e juntar imóveis
+
+**Esconder um imóvel (ex.: já vendido e o parceiro ainda não tirou)**
+Abra `ocultar.txt` no GitHub, escreva o código do imóvel (ex.: `MC-196`) em uma linha nova e salve.
+O código aparece na página do imóvel, em "Cód.". As letras são o parceiro (MC = Minha Casa, AB = Abitare,
+MEU = imóvel seu) e o número é a referência do anúncio no site do parceiro.
+
+**Incluir um imóvel seu**
+Edite `meus_imoveis.json`: copie o bloco `EXEMPLO-1`, cole abaixo (com vírgula entre os blocos) e troque os dados.
+Fotos: crie a pasta `fotos/<código>` (ex.: `fotos/101`) e coloque as imagens dentro, em ordem de nome.
+Imóvel seu vendido: troque para `"ativo": false`.
+
+**Imóvel repetido em dois parceiros**
+O sistema junta sozinho quando os dados batem (mesmo bairro, preço parecido, quartos e área iguais) e mostra só um
+(o que tem mais fotos; empatando, o seu primeiro e depois a ordem dos parceiros no `config.json`).
+Você recebe um aviso no Telegram. Se juntou por engano, escreva os dois códigos numa linha de `nao_juntar.txt`.
+
+Depois de qualquer mudança: Actions → Atualização diária → Run workflow (ou espere a rodada das 4h).

@@ -1,0 +1,22 @@
+[
+  {
+    "codigo": "EXEMPLO-1",
+    "_ajuda": "Este é só um modelo e NÃO aparece no site. Copie o bloco inteiro, troque o código e os dados.",
+    "titulo": "Casa com 3 quartos no Centro",
+    "tipo": "casa",
+    "negocio": "venda",
+    "bairro": "Centro",
+    "cidade": "Araras",
+    "preco": 350000,
+    "quartos": 3,
+    "suites": 1,
+    "banheiros": 2,
+    "vagas": 2,
+    "area_construida": 120,
+    "area_total": 250,
+    "descricao": "Escreva aqui a descrição do imóvel.",
+    "caracteristicas": ["Piscina", "Churrasqueira"],
+    "financiamento": true,
+    "mcmv": false
+  }
+]

@@ -1,0 +1,3 @@
+# Use quando o sistema juntou dois anúncios achando que eram o mesmo imóvel, mas são imóveis diferentes.
+# Escreva os dois códigos na mesma linha, separados por espaço. Exemplo:
+# MC-196 AB-31266
