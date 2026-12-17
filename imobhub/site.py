@@ -38,6 +38,8 @@ header.top{background:var(--card);border-bottom:1px solid var(--line)}header.top
 .facts div{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:.9rem}.facts b{display:block;font-size:1.05rem}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.82rem}
 .desc{white-space:pre-line}h2{font-size:1.1rem;margin:22px 0 6px}footer{border-top:1px solid var(--line);color:var(--mute);font-size:.85rem;padding:22px 0 40px;margin-top:20px}
+.contact{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:8px}.contact a{text-decoration:underline}
+.btn.row{display:block;text-align:center;margin-top:8px}.btn.ghost.row{background:transparent}
 .crumb{color:var(--mute);font-size:.88rem;padding-top:14px}.crumb a{text-decoration:underline}
 """
 
@@ -128,6 +130,56 @@ def _head(cfg, title, desc, canonical=None, image=None, extra=""):
             f'<meta name="description" content="{_e(desc)}">{og}<style>{CSS % {"cor": s.get("cor", "#0f5c4d")}}</style>{extra}</head>')
 
 
+SOCIAL = (("instagram", "Instagram", "https://instagram.com/"), ("facebook", "Facebook", "https://facebook.com/"),
+          ("youtube", "YouTube", "https://youtube.com/@"), ("tiktok", "TikTok", "https://tiktok.com/@"),
+          ("linkedin", "LinkedIn", "https://linkedin.com/in/"))
+
+
+def _social_url(base, v):
+    """Aceita o endereço completo ou só o @usuário. Só deixa passar http/https."""
+    v = str(v or "").strip()
+    if not v:
+        return None
+    if re.match(r"^https?://", v, re.I):
+        return v
+    if re.match(r"^[a-z][a-z0-9+.-]*:", v, re.I):  # javascript:, data: etc.
+        return None
+    return base + v.lstrip("@/")
+
+
+def fmt_phone(v):
+    d = re.sub(r"\D", "", str(v or ""))
+    if len(d) > 11 and d.startswith("55"):
+        d = d[2:]
+    if len(d) == 11:
+        return f"({d[:2]}) {d[2:7]}-{d[7:]}"
+    if len(d) == 10:
+        return f"({d[:2]}) {d[2:6]}-{d[6:]}"
+    return str(v or "")
+
+
+def _tel(s):
+    d = re.sub(r"\D", "", str(s.get("telefone") or ""))
+    if not d:
+        return None
+    return "+" + (d if d.startswith("55") and len(d) > 11 else "55" + d)
+
+
+def _contacts(s):
+    """Telefone, e-mail e redes sociais para o rodapé (só o que estiver preenchido no config.json)."""
+    links = []
+    tel = _tel(s)
+    if tel:
+        links.append(f'<a href="tel:{_e(tel)}">{_e(fmt_phone(s["telefone"]))}</a>')
+    if s.get("email") and "@" in str(s["email"]):
+        links.append(f'<a href="mailto:{_e(s["email"])}">{_e(s["email"])}</a>')
+    for key, label, base in SOCIAL:
+        u = _social_url(base, s.get(key))
+        if u:
+            links.append(f'<a href="{_e(u)}" target="_blank" rel="noopener">{label}</a>')
+    return f'<div class="contact">{"".join(links)}</div>' if links else ""
+
+
 def _top(cfg, prefix):
     s = cfg["site"]
     wa = f"https://wa.me/{s['whatsapp']}"
@@ -138,7 +190,7 @@ def _top(cfg, prefix):
 def _footer(cfg):
     s = cfg["site"]
     return (f'<footer><div class="wrap">{_e(s["nome"])} · {_e(s.get("corretor", ""))} · {_e(s.get("creci", ""))}<br>'
-            f'Valores e disponibilidade sujeitos a alteração. Consulte o corretor.</div></footer>')
+            f'Valores e disponibilidade sujeitos a alteração. Consulte o corretor.{_contacts(s)}</div></footer>')
 
 
 def _card(l, i, prefix):
@@ -233,8 +285,13 @@ def _detail(cfg, l):
               f'<aside class="panel"><div class="pr">{fmt_brl(l["preco"])}</div><div style="color:var(--mute);font-size:.85rem">Cód. {_e(_codigo(l))}</div>'
               f'<div class="facts">{"".join(facts)}</div>'
               f'<a class="btn wa" style="display:block;text-align:center" href="{wa}" target="_blank" rel="noopener">Falar no WhatsApp</a>'
+              + (f'<a class="btn ghost row" href="tel:{_e(_tel(s))}">Ligar {_e(fmt_phone(s["telefone"]))}</a>' if _tel(s) else "")
+              + f'<button type="button" class="btn ghost row" style="width:100%" onclick="shareImovel()">Compartilhar este imóvel</button>'
               f'<p style="color:var(--mute);font-size:.8rem">{_e(s.get("corretor", ""))} · {_e(s.get("creci", ""))}</p></aside></div></main>'
-              f'{_footer(cfg)}<script>function sw(i){{document.getElementById("mainimg").src=i.src;'
+              f'{_footer(cfg)}<script>function shareImovel(){{var t=document.title,u=location.href;'
+              f'if(navigator.share){{navigator.share({{title:t,url:u}}).catch(function(){{}})}}'
+              f'else{{window.open("https://wa.me/?text="+encodeURIComponent(t+" "+u),"_blank")}}}}'
+              f'function sw(i){{document.getElementById("mainimg").src=i.src;'
               f'document.querySelectorAll(".thumbs img").forEach(function(x){{x.classList.remove("on")}});i.classList.add("on")}}</script></body></html>')
     # "<" escapado para um texto do parceiro com "</script>" não conseguir quebrar a página
     ld_json = json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")
