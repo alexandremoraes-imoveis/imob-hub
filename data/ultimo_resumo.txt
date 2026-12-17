@@ -1,6 +1,7 @@
 🏠 *Resumo dos imóveis — 17/12/2026*
 
 📊 70 imóveis ativos no seu site
+https://alexandremoraes-imoveis.github.io/imob-hub
 
 🔁 Possíveis repetidos (unidos no site). Se forem imóveis DIFERENTES, escreva os dois códigos numa linha do arquivo nao_juntar.txt:
 • MC-326 e AB-31266 parecem o mesmo imóvel (Jardim Belvedere): mostrando MC-326
