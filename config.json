@@ -1,0 +1,28 @@
+{
+  "site": {
+    "nome": "Alexandre Moraes Imóveis",
+    "dominio": "",
+    "whatsapp": "5519997640216",
+    "corretor": "Alexandre Moraes",
+    "creci": "CRECI/SP 182077-F",
+    "cidade_padrao": "Araras",
+    "mostrar_endereco": false,
+    "limpar_contatos": true,
+    "cor": "#0f5c4d"
+  },
+  "sync": {
+    "rodadas_para_baixar": 2,
+    "min_ratio": 0.5,
+    "delay_s": 1.0,
+    "user_agent": "ImobHub/1.0 (agregador de parceiros; contato: ale19997640216@gmail.com)"
+  },
+  "notify": {
+    "provider": "telegram",
+"to": "494040218",
+    "avisar_sem_mudancas": false
+  },
+  "sources": [
+    {"id": "mc", "nome": "Minha Casa Imóveis", "tipo": "tecimob", "base_url": "https://minhacasaimoveisararas.com.br", "ativo": true},
+    {"id": "ab", "nome": "Abitare", "tipo": "abitare", "base_url": "https://abitareimobiliaria.com.br", "ativo": true}
+  ]
+}
