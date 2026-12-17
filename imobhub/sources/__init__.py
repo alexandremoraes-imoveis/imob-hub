@@ -1,3 +1,3 @@
-from . import abitare, tecimob
+from . import abitare, proprio, tecimob
 
-REGISTRY = {"tecimob": tecimob, "abitare": abitare}
+REGISTRY = {"tecimob": tecimob, "abitare": abitare}  # "proprio" é tratado à parte (arquivo meus_imoveis.json)
