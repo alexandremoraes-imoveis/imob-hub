@@ -125,6 +125,9 @@ def _head(cfg, title, desc, canonical=None, image=None, extra=""):
         og += f'<meta property="og:image" content="{_e(image)}">'
     if canonical:
         og += f'<link rel="canonical" href="{_e(canonical)}"><meta property="og:url" content="{_e(canonical)}">'
+    gv = "".join(c for c in str(s.get("google_verificacao", "")) if c.isalnum() or c in "-_")
+    if gv:
+        og += f'<meta name="google-site-verification" content="{gv}">'
     return (f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(title)}</title>'
             f'<meta name="description" content="{_e(desc)}">{og}<style>{CSS % {"cor": s.get("cor", "#0f5c4d")}}</style>{extra}</head>')
