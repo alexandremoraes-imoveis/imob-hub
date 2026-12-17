@@ -1,8 +1,11 @@
 {
   "site": {
     "nome": "Alexandre Moraes Imóveis",
-    "dominio": "",
+    "dominio": "https://alexandremoraes-imoveis.github.io/imob-hub",
     "whatsapp": "5519997640216",
+    "telefone": "5519997640216",
+    "email": "alexandremoraes@creci.org.br",
+    "instagram": "@alexandremoraescorretor",
     "corretor": "Alexandre Moraes",
     "creci": "CRECI/SP 182077-F",
     "cidade_padrao": "Araras",
@@ -18,7 +21,7 @@
   },
   "notify": {
     "provider": "telegram",
-"to": "494040218",
+    "to": "494040218",
     "avisar_sem_mudancas": false
   },
   "sources": [
