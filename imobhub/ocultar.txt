@@ -1,0 +1,4 @@
+# Códigos de imóveis que NÃO devem aparecer no seu site (um por linha).
+# Use para imóvel já vendido que o parceiro ainda não tirou do ar.
+# O código aparece no site, na página do imóvel, em "Cód." (ex.: MC-196 ou AB-31266).
+# Linhas começadas com # são só comentário.
