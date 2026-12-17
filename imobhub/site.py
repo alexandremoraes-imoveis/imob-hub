@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import quote
 
+from . import dedupe
 from .util import fmt_brl, slugify
 
 CSS = """
@@ -28,7 +29,8 @@ header.top{background:var(--card);border-bottom:1px solid var(--line)}header.top
 .meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--mute);font-size:.85rem;margin-top:8px}
 .hide{display:none!important}.more{display:block;margin:0 auto 40px}
 .detail{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;padding:20px 0 48px}
-@media(max-width:820px){.detail{grid-template-columns:1fr}}
+@media(max-width:820px){.detail{grid-template-columns:minmax(0,1fr)}.panel{position:static}}
+.detail>*{min-width:0}img{max-width:100%%}.desc,h1{overflow-wrap:anywhere}h1{font-size:1.35rem}
 .gal .main{aspect-ratio:4/3;background:#d9d7d0;border-radius:14px;overflow:hidden;position:relative}.gal .main img{position:absolute;inset:0;width:100%%;height:100%%;object-fit:cover}
 .thumbs{display:flex;gap:8px;overflow-x:auto;padding:8px 0}.thumbs img{width:88px;height:66px;object-fit:cover;border-radius:8px;cursor:pointer;opacity:.7;flex:none}.thumbs img.on{opacity:1;outline:2px solid var(--accent)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;position:sticky;top:12px;height:fit-content}
@@ -98,6 +100,17 @@ def _slug(l):
     return slugify(f"{l['tipo']}-{l['negocio']}-{l['bairro'] or ''}-{l['cidade'] or ''}-{l['id']}")
 
 
+def _src(f, prefix):
+    """Foto do parceiro (endereço completo) fica como está; foto sua (pasta fotos/) ganha o prefixo da página."""
+    return f if re.match(r"^(https?:)?//", f) else prefix + f
+
+
+def _abs(f, dom):
+    if re.match(r"^(https?:)?//", f):
+        return f
+    return f"{dom}/{f}" if dom else None
+
+
 def _codigo(l):
     return l["id"].upper()
 
@@ -130,7 +143,7 @@ def _footer(cfg):
 
 def _card(l, i, prefix):
     fotos = l["fotos"]
-    img = (f'<img src="{_e(fotos[0])}" alt="{_e(l["titulo"])}" loading="lazy" '
+    img = (f'<img src="{_e(_src(fotos[0], prefix))}" alt="{_e(l["titulo"])}" loading="lazy" '
            f'onerror="this.style.display=\'none\'">') if fotos else ""
     meta = []
     if l["quartos"]:
@@ -178,7 +191,8 @@ def _detail(cfg, l):
     s = cfg["site"]
     dom = s.get("dominio", "").rstrip("/")
     url = f"{dom}/imovel/{_slug(l)}.html" if dom else None
-    fotos = l["fotos"]
+    fotos = [_src(f, "../") for f in l["fotos"]]
+    fotos_abs = [x for x in (_abs(f, dom) for f in l["fotos"]) if x]
     tipo = (l["tipo"] or "imóvel").capitalize()
     titulo = f"{tipo} {'para alugar' if l['negocio'] == 'aluguel' else 'à venda'} em {l['bairro'] or l['cidade']}, {l['cidade']}/{l['uf']}"
     descricao = clean_desc(l["descricao"], s.get("limpar_contatos", True))
@@ -203,7 +217,7 @@ def _detail(cfg, l):
         gal = (f'<div class="gal"><div class="main"><img id="mainimg" src="{_e(fotos[0])}" alt="{_e(titulo)}"></div>'
                f'<div class="thumbs">{thumbs}</div></div>')
     ld = {"@context": "https://schema.org", "@type": "RealEstateListing", "name": titulo, "description": desc,
-          "url": url, "image": fotos[:5] or None,
+          "url": url, "image": fotos_abs[:5] or None,
           "offers": {"@type": "Offer", "priceCurrency": "BRL", "price": l["preco"]} if l["preco"] else None,
           "address": {"@type": "PostalAddress", "addressLocality": l["cidade"], "addressRegion": l["uf"],
                       "addressCountry": "BR"}}
@@ -225,20 +239,28 @@ def _detail(cfg, l):
     # "<" escapado para um texto do parceiro com "</script>" não conseguir quebrar a página
     ld_json = json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")
     extra = f'<script type="application/ld+json">{ld_json}</script>'
-    return _head(cfg, titulo, desc, url, fotos[0] if fotos else None, extra) + body
+    return _head(cfg, titulo, desc, url, fotos_abs[0] if fotos_abs else None, extra) + body
 
 
-def generate(cfg, db, out_dir="public"):
+def generate(cfg, db, out_dir="public", ocultar=None, fotos_dir=None):
     out = Path(out_dir)
     if out.exists():
         shutil.rmtree(out)
     (out / "imovel").mkdir(parents=True)
+    ocultar = {str(c).lower() for c in (ocultar or [])}
+    fotos_dir = Path(fotos_dir) if fotos_dir else out.parent / "fotos"
+    if fotos_dir.is_dir():
+        shutil.copytree(fotos_dir, out / "fotos")
     rows = []
     for r in db.execute("SELECT * FROM listings WHERE ativo=1 ORDER BY first_seen DESC, id").fetchall():
+        if r["id"].lower() in ocultar:
+            continue
         d = dict(r)
         for c in ("caracteristicas", "fotos", "extra"):
             d[c] = json.loads(d[c] or "null") or ([] if c != "extra" else {})
         rows.append(d)
+    esconder = {drop["id"] for _, drop in dedupe.find_pairs(rows, dedupe.order_from_cfg(cfg), dedupe.load_never(out.parent / "nao_juntar.txt"))}
+    rows = [r for r in rows if r["id"] not in esconder]
     (out / "index.html").write_text(_index(cfg, rows), encoding="utf-8")
     for l in rows:
         (out / "imovel" / f"{_slug(l)}.html").write_text(_detail(cfg, l), encoding="utf-8")
