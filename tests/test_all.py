@@ -470,5 +470,30 @@ class Duplicados(unittest.TestCase):
             self.assertEqual(site.generate(cfg, db, pub, fotos_dir=Path(tmp) / "x"), 2)
 
 
+    def test_contatos_redes_e_compartilhar(self):
+        db = store.connect(":memory:")
+        it = [listing("196")]
+        store.sync_source(db, {"id": "mc"}, it, [i["url"] for i in it], set(), "2026-12-01")
+        cfg = {"sources": [{"id": "mc"}],
+               "site": {"nome": "T", "dominio": "", "whatsapp": "5519999999999", "corretor": "A", "creci": "C",
+                        "cidade_padrao": "Araras", "telefone": "5519997640216", "email": "a@b.com",
+                        "instagram": "@alexandre.imoveis", "facebook": "https://facebook.com/alex",
+                        "youtube": "javascript:alert(1)", "tiktok": ""}}
+        with tempfile.TemporaryDirectory() as tmp:
+            site.generate(cfg, db, Path(tmp) / "public", fotos_dir=Path(tmp) / "x")
+            idx = (Path(tmp) / "public" / "index.html").read_text(encoding="utf-8")
+            page = next((Path(tmp) / "public" / "imovel").glob("*.html")).read_text(encoding="utf-8")
+        self.assertIn('href="tel:+5519997640216">(19) 99764-0216<', idx)
+        self.assertIn("https://instagram.com/alexandre.imoveis", idx)
+        self.assertIn("https://facebook.com/alex", idx)
+        self.assertIn("mailto:a@b.com", idx)
+        self.assertNotIn("javascript:", idx)
+        self.assertNotIn("TikTok", idx)
+        self.assertIn("shareImovel()", page)
+        self.assertIn("Ligar (19) 99764-0216", page)
+        self.assertEqual(site.fmt_phone("5519997640216"), "(19) 99764-0216")
+        self.assertEqual(site.fmt_phone("1933334444"), "(19) 3333-4444")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
