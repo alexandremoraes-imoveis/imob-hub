@@ -285,6 +285,29 @@ class Sync(unittest.TestCase):
         self.assertFalse(store.valid({"ref": "1", "preco": None, "titulo": ""}))
 
 
+class Telegram(unittest.TestCase):
+    def test_envio_telegram(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"TELEGRAM_TOKEN": "123:ABC"}), \
+                mock.patch("imobhub.notify.requests.post") as post:
+            post.return_value.status_code = 200
+            ok, msg = notify.send({"provider": "telegram", "to": "999"}, "*Resumo* dos imóveis")
+        self.assertTrue(ok)
+        url = post.call_args[0][0]
+        data = post.call_args[1]["data"]
+        self.assertEqual(url, "https://api.telegram.org/bot123:ABC/sendMessage")
+        self.assertEqual((data["chat_id"], data["text"]), ("999", "Resumo dos imóveis"))
+
+    def test_sem_token_avisa(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {}, clear=True):
+            ok, msg = notify.send({"provider": "telegram", "to": "1"}, "x")
+        self.assertFalse(ok)
+        self.assertIn("TELEGRAM_TOKEN", msg)
+
+
 class Saida(unittest.TestCase):
     def test_mensagem_whatsapp(self):
         db = store.connect(":memory:")
@@ -319,6 +342,9 @@ class Saida(unittest.TestCase):
             self.assertEqual(n, 2)
             idx = (Path(tmp) / "index.html").read_text(encoding="utf-8")
             self.assertIn("R$ 300.000", idx)
+            self.assertIn("100 m²", idx)  # área sem casas decimais
+            self.assertEqual(site._area(60.55), "61")
+            self.assertEqual(site._area(1234.4), "1.234")
             pages = list((Path(tmp) / "imovel").glob("*.html"))
             self.assertEqual(len(pages), 2)
             page = next(p for p in pages if "196" in p.name).read_text(encoding="utf-8")
@@ -327,6 +353,121 @@ class Saida(unittest.TestCase):
             self.assertNotIn("<b>x</b>", page)  # HTML do parceiro é escapado
             self.assertIn("application/ld+json", page)
             self.assertTrue((Path(tmp) / "sitemap.xml").exists())
+
+    def test_ocultar_tira_do_site_sem_apagar_do_banco(self):
+        db = store.connect(":memory:")
+        items = [listing("196", preco_texto=None), listing("7", tipo="apartamento")]
+        store.sync_source(db, SRC, items, [i["url"] for i in items], set(), "2026-12-01")
+        cfg = {"site": {"nome": "T", "dominio": "", "whatsapp": "5519999999999", "corretor": "A", "creci": "C",
+                        "cidade_padrao": "Araras"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            n = site.generate(cfg, db, Path(tmp) / "public", ocultar={"MC-196"}, fotos_dir=Path(tmp) / "nada")
+            self.assertEqual(n, 1)
+            self.assertFalse(any("196" in p.name for p in (Path(tmp) / "public" / "imovel").glob("*.html")))
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM listings WHERE ativo=1").fetchone()[0], 2)
+
+
+class MeusImoveis(unittest.TestCase):
+    def _root(self, tmp, data):
+        root = Path(tmp)
+        (root / "meus_imoveis.json").write_text(json.dumps(data), encoding="utf-8")
+        return root
+
+    def test_le_arquivo_e_acha_fotos_na_pasta(self):
+        from imobhub.sources import proprio
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._root(tmp, [
+                {"codigo": "EXEMPLO-1", "preco": 1},
+                {"codigo": "101", "tipo": "Casa", "bairro": "Centro", "preco": "R$ 350.000", "quartos": 3,
+                 "area_construida": "120,5", "descricao": "Casa boa"},
+                {"codigo": "102", "preco": 100000, "ativo": False}])
+            (root / "fotos" / "101").mkdir(parents=True)
+            (root / "fotos" / "101" / "2.jpg").write_bytes(b"x")
+            (root / "fotos" / "101" / "1.JPG").write_bytes(b"x")
+            ls, urls = proprio.load({"id": "meu"}, root)
+            self.assertEqual(len(ls), 1)
+            d = ls[0]
+            self.assertEqual((d["ref"], d["preco"], d["quartos"], d["area_construida"]), ("101", 350000.0, 3, 120.5))
+            self.assertEqual(d["fotos"], ["fotos/101/1.JPG", "fotos/101/2.jpg"])
+            self.assertEqual((d["tipo"], d["negocio"], d["cidade"]), ("casa", "venda", "Araras"))
+            self.assertTrue(store.valid(d))
+
+    def test_erro_de_digitacao_da_mensagem_clara(self):
+        from imobhub.sources import proprio
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "meus_imoveis.json").write_text('[{"codigo": "1" "preco": 2}]', encoding="utf-8")
+            with self.assertRaises(ValueError) as cm:
+                proprio.load({"id": "meu"}, tmp)
+            self.assertIn("erro de digitação", str(cm.exception))
+
+    def test_foto_propria_no_site(self):
+        from imobhub.sources import proprio
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._root(tmp, [{"codigo": "101", "preco": 350000, "bairro": "Centro"}])
+            (root / "fotos" / "101").mkdir(parents=True)
+            (root / "fotos" / "101" / "1.jpg").write_bytes(b"x")
+            ls, urls = proprio.load({"id": "meu"}, root)
+            db = store.connect(":memory:")
+            store.sync_source(db, {"id": "meu"}, ls, urls, set(), "2026-12-01")
+            cfg = {"site": {"nome": "T", "dominio": "https://x.com", "whatsapp": "5519999999999", "corretor": "A",
+                            "creci": "C", "cidade_padrao": "Araras"}}
+            n = site.generate(cfg, db, root / "public")
+            self.assertEqual(n, 1)
+            self.assertTrue((root / "public" / "fotos" / "101" / "1.jpg").exists())
+            idx = (root / "public" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('src="fotos/101/1.jpg"', idx)
+            page = next((root / "public" / "imovel").glob("*.html")).read_text(encoding="utf-8")
+            self.assertIn('src="../fotos/101/1.jpg"', page)
+            self.assertIn("MEU-101", page)
+            self.assertIn('"https://x.com/fotos/101/1.jpg"', page)
+
+
+class Duplicados(unittest.TestCase):
+    def _l(self, src, ref, **kw):
+        d = dict(listing(ref), source=src, id=f"{src}-{ref}", preco=350000.0, bairro="Centro")
+        d.update(kw)
+        return d
+
+    def test_mesmo_imovel_em_dois_parceiros(self):
+        from imobhub import dedupe
+        a = self._l("mc", "1", fotos=["x"])
+        b = self._l("ab", "9", preco=352000.0, fotos=["x", "y", "z"])
+        pairs = dedupe.find_pairs([a, b], ["meu", "mc", "ab"])
+        self.assertEqual(len(pairs), 1)
+        self.assertEqual(pairs[0][0]["id"], "ab-9")  # tem mais fotos
+        self.assertEqual(pairs[0][1]["id"], "mc-1")
+
+    def test_empate_vence_a_fonte_prioritaria_e_meu_vence_parceiro(self):
+        from imobhub import dedupe
+        a, b = self._l("mc", "1"), self._l("meu", "5")
+        self.assertEqual(dedupe.find_pairs([a, b], ["meu", "mc"])[0][0]["id"], "meu-5")
+
+    def test_na_duvida_mostra_os_dois(self):
+        from imobhub import dedupe
+        a = self._l("mc", "1")
+        for kw in ({"preco": 420000.0}, {"bairro": "Outro"}, {"quartos": 5}, {"tipo": "apartamento"},
+                   {"area_construida": 300.0}):
+            self.assertEqual(dedupe.find_pairs([a, self._l("ab", "9", **kw)], ["mc", "ab"]), [], kw)
+        # mesma fonte nunca une
+        self.assertEqual(dedupe.find_pairs([a, self._l("mc", "2")], ["mc"]), [])
+
+    def test_nao_juntar_e_site(self):
+        from imobhub import dedupe
+        a, b = self._l("mc", "1"), self._l("ab", "9")
+        never = {frozenset(("mc-1", "ab-9"))}
+        self.assertEqual(dedupe.find_pairs([a, b], ["mc", "ab"], never), [])
+        db = store.connect(":memory:")
+        for src, ref in (("mc", "1"), ("ab", "9")):
+            it = [listing(ref)]
+            store.sync_source(db, {"id": src}, it, [i["url"] for i in it], set(), "2026-12-01")
+        cfg = {"sources": [{"id": "mc"}, {"id": "ab"}],
+               "site": {"nome": "T", "dominio": "", "whatsapp": "5519999999999", "corretor": "A", "creci": "C",
+                        "cidade_padrao": "Araras"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            pub = Path(tmp) / "public"
+            self.assertEqual(site.generate(cfg, db, pub, fotos_dir=Path(tmp) / "x"), 1)
+            (Path(tmp) / "nao_juntar.txt").write_text("MC-1 AB-9  # são diferentes\n", encoding="utf-8")
+            self.assertEqual(site.generate(cfg, db, pub, fotos_dir=Path(tmp) / "x"), 2)
 
 
 if __name__ == "__main__":
