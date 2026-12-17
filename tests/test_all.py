@@ -497,3 +497,13 @@ class Duplicados(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class GoogleVerif(unittest.TestCase):
+    def test_meta_tag(self):
+        import imobhub.site as S
+        cfg = {"site": {"nome": "X", "google_verificacao": 'abc-123_X"><script>'}}
+        h = S._head(cfg, "t", "d")
+        self.assertIn('<meta name="google-site-verification" content="abc-123_Xscript">', h)
+        self.assertNotIn("<script>", h)
+        self.assertNotIn("google-site-verification", S._head({"site": {"nome": "X"}}, "t", "d"))
