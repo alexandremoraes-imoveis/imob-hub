@@ -1,23 +1,12 @@
-🏠 *Resumo dos imóveis — 19/12/2026*
+🏠 *Resumo dos imóveis — 20/12/2026*
 
 *Minha Casa Imóveis*
-💰 Preço alterado (6)
-• Chácara – Jardim São João: R$ 725.000 → R$ 700.000 (ref 144)
-• Casa – Jardim das Araras I: R$ 575.000 → R$ 570.000 (ref 203)
-• Apartamento – Jardim São Pedro: R$ 269.000 → R$ 250.000 (ref 309)
-• Terreno – Jardim Esmeralda: R$ 110.000 → R$ 109.000 (ref 221)
-• Apartamento – Jardim São Pedro: R$ 218.000 → R$ 220.000 (ref 268)
-• Casa – Jardim Campos Verdes: R$ 1.125.000 → R$ 1.100.000 (ref 248)
-✏️ Dados alterados (6)
-• Terreno – Jardim Residencial Flamboyant: mudou descricao (ref 168)
-• Casa – Jardim das Araras I: mudou descricao (ref 203)
-• Apartamento – Jardim São Pedro: mudou descricao (ref 309)
-• Apartamento – Jardim São Pedro: mudou descricao (ref 268)
-• Terreno – Jardim Esmeralda: mudou descricao (ref 239)
-• Casa – Jardim Campos Verdes: mudou descricao (ref 248)
-⚠️ Preço diferente no texto (2)
-• Terreno – Jardim Esmeralda: campo R$ 109.000 × texto R$ 110.000 (ref 221) — usei o do campo
-• Casa – Jardim Campos Verdes: campo R$ 1.100.000 × texto R$ 1.125.000 (ref 248) — usei o do campo
+🚫 Saíram do ar (tirei do seu site) (5)
+• Apartamento à venda no bairro Jardim Terras de Carolina em Araras/SP (ref 310)
+• Apartamento à venda no bairro Jardim Celina em Araras/SP (ref 335)
+• Casa à venda no bairro Jardim Santa Olívia II em Araras/SP (ref 241)
+• Apartamento à venda no bairro Jardim Celina em Araras/SP (ref 333)
+• Apartamento à venda no bairro Conjunto Habitacional Narciso Gomes em Araras/SP (ref 342)
 
-📊 70 imóveis ativos no seu site
+📊 65 imóveis ativos no seu site
 https://alexandremoraes-imoveis.github.io/imob-hub
